@@ -1,0 +1,22 @@
+{
+  "name": "pi-guard",
+  "module": "index.ts",
+  "type": "module",
+  "private": true,
+  "pi": {
+    "extensions": ["./"]
+  },
+  "scripts": {
+    "test": "bun test",
+    "typecheck": "bunx tsc -p tsconfig.json --noEmit"
+  },
+  "devDependencies": {
+    "@types/bun": "latest"
+  },
+  "peerDependencies": {
+    "typescript": "^5"
+  },
+  "dependencies": {
+    "@mariozechner/pi-coding-agent": "^0.67.68"
+  }
+}
