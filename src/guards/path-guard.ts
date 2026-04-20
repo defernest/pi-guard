@@ -29,14 +29,12 @@ function buildReason(
   }
 }
 
-export function evaluatePathAccess(
+export function evaluatePathIntent(
   toolName: string,
   rawPath: string,
   cwd: string,
+  intent: "read" | "enumerate" | "mutate" | "execute",
 ): PolicyDecision {
-  const intent = getAccessIntent(toolName);
-  if (!intent) return { kind: "allow" };
-
   const { absolutePath, cwdPath } = resolveForPolicy(rawPath, cwd);
   const relativePath = toRelativePath(absolutePath, cwdPath);
   const pathClass = classifyPath(relativePath, absolutePath, cwdPath, intent);
@@ -63,4 +61,14 @@ export function evaluatePathAccess(
     return { kind: "confirm", reason: buildReason(toolName, relativePath, pathClass, intent), details: relativePath };
   }
   return { kind: "block", reason: buildReason(toolName, relativePath, pathClass, intent), details: relativePath };
+}
+
+export function evaluatePathAccess(
+  toolName: string,
+  rawPath: string,
+  cwd: string,
+): PolicyDecision {
+  const intent = getAccessIntent(toolName);
+  if (!intent) return { kind: "allow" };
+  return evaluatePathIntent(toolName, rawPath, cwd, intent);
 }

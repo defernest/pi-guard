@@ -17,8 +17,8 @@ describe("confirmDecision", () => {
           return "Yes";
         },
       },
-      (title, body) => {
-        calls.push(`notify:${title}:${body}`);
+      () => {
+        calls.push("notify:Pi:Confirmation required for a guarded action");
       },
     );
 
@@ -50,5 +50,31 @@ describe("confirmDecision", () => {
 
     expect(allowed).toBe(false);
     expect(calls).toEqual(["notify", "select"]);
+  });
+
+  test("awaits async notification before prompting", async () => {
+    const calls: string[] = [];
+
+    const allowed = await confirmDecision(
+      {
+        kind: "confirm",
+        reason: "Non-allowlisted bash command",
+        details: "git push --force",
+      },
+      {
+        select: async () => {
+          calls.push("select");
+          return "Yes";
+        },
+      },
+      async () => {
+        calls.push("notify:start");
+        await new Promise((resolve) => setTimeout(resolve, 1));
+        calls.push("notify:end");
+      },
+    );
+
+    expect(allowed).toBe(true);
+    expect(calls).toEqual(["notify:start", "notify:end", "select"]);
   });
 });

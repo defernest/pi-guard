@@ -181,11 +181,12 @@ Default policy: preserve readability, prevent mutation.
 | `grep`  | `allow`                                                             |
 | `find`  | `allow`                                                             |
 | `ls`    | `allow`                                                             |
-| `bash`  | `block` for mutating operations when path extraction detects target |
+| `bash`  | read-only access falls through to normal bash policy; mutating operations are `block` when path extraction detects target |
 
 Notes:
 
 - This matches the explicit requirement: `read node_modules` is allowed.
+- For bash, read-only access to `node_modules/**` should not be path-blocked by itself, but mutating access should still be blocked when intent detection is confident enough.
 - A separate allowlist module/file is recommended so this exception is obvious and auditable.
 
 ---
@@ -235,6 +236,7 @@ These should never execute.
   - `dd` writing to block devices or raw devices
 - direct `/dev/...` destructive targeting
 - explicit attempts to access blocked secret paths via shell tools
+- shell redirections that write to blocked paths
 
 ### Policy
 
@@ -463,5 +465,5 @@ If we want a strict first implementation with low conceptual risk:
 - `.git/**`: hard `block`
 - `node_modules/**`: `read/grep/find/ls allow`, mutation `block`
 - disk/partition tools: hard `block`
-- `bash`: safe allowlist -> `allow`, hard-block/path-block -> `block`, everything else `confirm` in UI and `block` otherwise
+- `bash`: safe read-only diagnostic allowlist -> `allow`, hard-block/path-block -> `block`, everything else `confirm` in UI and `block` otherwise
 - no config, no commands, no session exceptions

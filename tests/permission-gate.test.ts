@@ -3,19 +3,19 @@ import { evaluateBashPolicy, evaluatePathAccess } from "../index.ts";
 
 describe("evaluateBashPolicy", () => {
   test("blocks bash commands that target outside-cwd paths even without UI", () => {
-    expect(evaluateBashPolicy("rm -rf /tmp/demo", false, process.cwd())).toEqual({
-      kind: "block",
-      reason: 'Path "../../../../../../private/tmp/demo" is outside working directory for bash',
-      details: "../../../../../../private/tmp/demo",
-    });
+    const result = evaluateBashPolicy("rm -rf /tmp/demo", false, process.cwd());
+    expect(result.kind).toBe("block");
+    if (result.kind !== "block") throw new Error("expected block decision");
+    expect(result.reason).toContain('is outside working directory for bash');
+    expect(result.details).toContain("tmp/demo");
   });
 
   test("blocks non-allowlisted bash when it directly targets an outside-cwd path", () => {
-    expect(evaluateBashPolicy("sudo rm -rf /", true, process.cwd())).toEqual({
-      kind: "block",
-      reason: 'Path "../../../../../.." is outside working directory for bash',
-      details: "../../../../../..",
-    });
+    const result = evaluateBashPolicy("sudo rm -rf /", true, process.cwd());
+    expect(result.kind).toBe("block");
+    if (result.kind !== "block") throw new Error("expected block decision");
+    expect(result.reason).toContain('is outside working directory for bash');
+    expect(result.details).toBeDefined();
   });
 
   test("confirms unknown bash by default when UI is available", () => {
@@ -58,8 +58,12 @@ describe("evaluateBashPolicy", () => {
     expect(evaluateBashPolicy("bun pm why typescript", true, process.cwd())).toEqual({ kind: "allow" });
   });
 
-  test("allows safe command after cd into current directory", () => {
-    expect(evaluateBashPolicy("cd ./ && bun test", true, process.cwd())).toEqual({ kind: "allow" });
+  test("confirms project test command after cd into current directory", () => {
+    expect(evaluateBashPolicy("cd ./ && bun test", true, process.cwd())).toEqual({
+      kind: "confirm",
+      reason: "Non-allowlisted bash command",
+      details: "cd ./ && bun test",
+    });
   });
 
   test("confirms when cd targets outside cwd even if following command is safe", () => {
@@ -78,36 +82,60 @@ describe("evaluateBashPolicy", () => {
     });
   });
 
-  test("blocks disk formatting commands when they target outside-cwd device paths", () => {
-    expect(evaluateBashPolicy("mkfs.ext4 /dev/sda1", true, process.cwd())).toEqual({
-      kind: "block",
-      reason: 'Path "../../../../../../dev/sda1" is outside working directory for bash',
-      details: "../../../../../../dev/sda1",
+  test("does not allow bun test by default", () => {
+    expect(evaluateBashPolicy("bun test", true, process.cwd())).toEqual({
+      kind: "confirm",
+      reason: "Non-allowlisted bash command",
+      details: "bun test",
     });
+  });
+
+  test("does not allow npm test by default", () => {
+    expect(evaluateBashPolicy("npm test", true, process.cwd())).toEqual({
+      kind: "confirm",
+      reason: "Non-allowlisted bash command",
+      details: "npm test",
+    });
+  });
+
+  test("does not allow pnpm test by default", () => {
+    expect(evaluateBashPolicy("pnpm test --filter api", true, process.cwd())).toEqual({
+      kind: "confirm",
+      reason: "Non-allowlisted bash command",
+      details: "pnpm test --filter api",
+    });
+  });
+
+  test("blocks disk formatting commands when they target outside-cwd device paths", () => {
+    const result = evaluateBashPolicy("mkfs.ext4 /dev/sda1", true, process.cwd());
+    expect(result.kind).toBe("block");
+    if (result.kind !== "block") throw new Error("expected block decision");
+    expect(result.reason).toContain('is outside working directory for bash');
+    expect(result.details).toContain("dev/sda1");
   });
 
   test("blocks sfdisk commands when they target outside-cwd device paths", () => {
-    expect(evaluateBashPolicy("sfdisk /dev/sda", true, process.cwd())).toEqual({
-      kind: "block",
-      reason: 'Path "../../../../../../dev/sda" is outside working directory for bash',
-      details: "../../../../../../dev/sda",
-    });
+    const result = evaluateBashPolicy("sfdisk /dev/sda", true, process.cwd());
+    expect(result.kind).toBe("block");
+    if (result.kind !== "block") throw new Error("expected block decision");
+    expect(result.reason).toContain('is outside working directory for bash');
+    expect(result.details).toContain("dev/sda");
   });
 
   test("blocks cfdisk commands when they target outside-cwd device paths", () => {
-    expect(evaluateBashPolicy("cfdisk /dev/sda", true, process.cwd())).toEqual({
-      kind: "block",
-      reason: 'Path "../../../../../../dev/sda" is outside working directory for bash',
-      details: "../../../../../../dev/sda",
-    });
+    const result = evaluateBashPolicy("cfdisk /dev/sda", true, process.cwd());
+    expect(result.kind).toBe("block");
+    if (result.kind !== "block") throw new Error("expected block decision");
+    expect(result.reason).toContain('is outside working directory for bash');
+    expect(result.details).toContain("dev/sda");
   });
 
   test("blocks sgdisk commands when they target outside-cwd device paths", () => {
-    expect(evaluateBashPolicy("sgdisk /dev/sda", true, process.cwd())).toEqual({
-      kind: "block",
-      reason: 'Path "../../../../../../dev/sda" is outside working directory for bash',
-      details: "../../../../../../dev/sda",
-    });
+    const result = evaluateBashPolicy("sgdisk /dev/sda", true, process.cwd());
+    expect(result.kind).toBe("block");
+    if (result.kind !== "block") throw new Error("expected block decision");
+    expect(result.reason).toContain('is outside working directory for bash');
+    expect(result.details).toContain("dev/sda");
   });
 
   test("blocks bash reads of secret files", () => {
@@ -129,7 +157,7 @@ describe("evaluateBashPolicy", () => {
   test("blocks bash mutation of secret files", () => {
     expect(evaluateBashPolicy("sed -i 's/x/y/' .env", true, "/repo")).toEqual({
       kind: "block",
-      reason: "Sensitive path is blocked for bash access: .env",
+      reason: "Sensitive path is blocked for mutation: .env",
       details: ".env",
     });
   });
@@ -142,11 +170,79 @@ describe("evaluateBashPolicy", () => {
     });
   });
 
+  test("allows read-only bash access to node_modules", () => {
+    expect(evaluateBashPolicy("cat node_modules/pkg/index.js", true, "/repo")).toEqual({ kind: "confirm", reason: "Non-allowlisted bash command", details: "cat node_modules/pkg/index.js" });
+  });
+
   test("blocks bash mutation of node_modules", () => {
     expect(evaluateBashPolicy("rm -rf node_modules/pkg", true, "/repo")).toEqual({
       kind: "block",
       reason: "Dependency tree mutation is blocked: node_modules/pkg",
       details: "node_modules/pkg",
+    });
+  });
+
+  test("blocks shell redirection writing to secret files", () => {
+    expect(evaluateBashPolicy("echo SECRET=1 > .env", true, "/repo")).toEqual({
+      kind: "block",
+      reason: "Sensitive path is blocked for mutation: .env",
+      details: ".env",
+    });
+  });
+
+  test("blocks fd-prefixed shell redirection writing to secret files", () => {
+    expect(evaluateBashPolicy("echo SECRET=1 1> .env", true, "/repo")).toEqual({
+      kind: "block",
+      reason: "Sensitive path is blocked for mutation: .env",
+      details: ".env",
+    });
+  });
+
+  test("blocks combined shell redirection writing to secret files", () => {
+    expect(evaluateBashPolicy("echo fail &> .env", true, "/repo")).toEqual({
+      kind: "block",
+      reason: "Sensitive path is blocked for mutation: .env",
+      details: ".env",
+    });
+  });
+
+  test("blocks shell input redirection reading secret files", () => {
+    expect(evaluateBashPolicy("cat < .env", true, "/repo")).toEqual({
+      kind: "block",
+      reason: "Sensitive path is blocked for bash access: .env",
+      details: ".env",
+    });
+  });
+
+  test("uses explicit known-risk reason for git force push", () => {
+    expect(evaluateBashPolicy("git push --force", true, "/repo")).toEqual({
+      kind: "confirm",
+      reason: "force push rewrites remote history",
+      details: "git push --force",
+    });
+  });
+
+  test("uses explicit known-risk reason for terraform destroy", () => {
+    expect(evaluateBashPolicy("terraform destroy", true, "/repo")).toEqual({
+      kind: "confirm",
+      reason: "terraform state-changing operation",
+      details: "terraform destroy",
+    });
+  });
+
+  test("uses explicit known-risk reason for kubectl apply", () => {
+    expect(evaluateBashPolicy("kubectl apply -f deploy.yml", true, "/repo")).toEqual({
+      kind: "confirm",
+      reason: "cluster state-changing kubectl command",
+      details: "kubectl apply -f deploy.yml",
+    });
+  });
+
+  test("uses explicit known-risk reason for npm publish", () => {
+    expect(evaluateBashPolicy("npm publish", true, "/repo")).toEqual({
+      kind: "confirm",
+      reason: "package publication command",
+      details: "npm publish",
     });
   });
 });

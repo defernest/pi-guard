@@ -39,7 +39,7 @@ const SAFE_BASH_EXACT = new Set([
   "git rev-parse --show-toplevel",
 ]);
 
-const SAFE_BASH_PREFIXES = ["which ", "command -v ", "bun test", "npm test", "pnpm test"];
+const SAFE_BASH_PREFIXES = ["which ", "command -v "];
 
 function isSafeBunCommand(command: string): boolean {
   if (command === "bun --version" || command === "bun -v" || command === "bun --help") return true;

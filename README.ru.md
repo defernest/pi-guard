@@ -35,6 +35,8 @@
 - `node_modules/**`:
   - `read/grep/find/ls` -> `allow`
   - `write/edit` -> `block`
+  - read-only bash-доступ не блокируется path-слоем, но все еще попадает под обычную bash-policy
+  - bash-мутация -> `block`
 
 ### Bash
 Порядок принятия решения:
@@ -46,7 +48,7 @@
 То есть:
 - явно запрещенные команды -> `block`
 - команды, затрагивающие запрещенные пути -> `block`
-- безопасные allowlisted команды -> `allow`
+- безопасные read-only allowlisted диагностические команды -> `allow`
 - любая другая `bash`-команда:
   - с UI -> `confirm`
   - без UI -> `block`
@@ -83,7 +85,9 @@
 
 Текущие ограничения:
 - boundary checks уже используют realpath-aware нормализацию для существующих путей и существующих parent chain, но bash path extraction все еще остается консервативным;
-- извлечение путей из bash уже покрывает распространенные path-bearing flags вроде `-f`, `--file`, `-C` и `--config`, а safe allowlist для bash включает небольшой набор read-only Bun-команд вроде `bun --version`, `bun --help`, `bun test`, `bun pm ls`, `bun pm why ...` и `bunx tsc --noEmit`, но не пытается угадывать слабодостоверные пути;
+- извлечение путей из bash уже покрывает распространенные path-bearing flags вроде `-f`, `--file`, `-C` и `--config`, а также shell redirection вроде `>`, `>>`, `<`, `1>`, `2>` и `&>`, и распространенные path-bearing команды вроде `tee`, `install` и `ln`;
+- safe allowlist для bash специально остается очень маленьким и ограничен только явно read-only диагностическими командами вроде `pwd`, `git status`, `git diff --stat`, `git diff --name-only`, `git branch`, `git rev-parse --show-toplevel`, `bun --version`, `bun --help`, `bun pm ls`, `bun pm why ...` и `bunx tsc --noEmit`;
+- команды запуска project scripts вроде `bun test`, `npm test` и `pnpm test` больше не считаются безопасным allowlist-исключением и теперь идут через обычный confirm/block flow;
 - отдельные правила для secret-файлов в домашней директории пока не включены, потому что в этой версии их уже покрывает outside-`cwd` policy.
 
 ## Дальнейшие шаги

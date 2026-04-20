@@ -54,6 +54,30 @@ export const hardBlockBashRules: BashRule[] = [
 
 export const knownRiskConfirmRules: BashRule[] = [
   {
+    id: "git-push-force",
+    decision: "confirm",
+    reason: "force push rewrites remote history",
+    test: (command) => /(^|\s)git\s+push\b/.test(command) && /(^|\s)--force(\s|$)|(^|\s)-f(\s|$)|(^|\s)--force-with-lease(\s|$)/.test(command),
+  },
+  {
+    id: "terraform-apply-destroy",
+    decision: "confirm",
+    reason: "terraform state-changing operation",
+    test: (command) => /(^|\s)terraform\s+(apply|destroy)\b/.test(command),
+  },
+  {
+    id: "kubectl-apply-delete-scale",
+    decision: "confirm",
+    reason: "cluster state-changing kubectl command",
+    test: (command) => /(^|\s)kubectl\s+(apply|delete|scale)\b/.test(command),
+  },
+  {
+    id: "package-publish",
+    decision: "confirm",
+    reason: "package publication command",
+    test: (command) => /(^|\s)(npm|pnpm|yarn)\s+publish\b/.test(command),
+  },
+  {
     id: "known-dangerous",
     decision: "confirm",
     reason: "risky shell command",
@@ -62,6 +86,8 @@ export const knownRiskConfirmRules: BashRule[] = [
 ];
 
 export function describeKnownRisk(command: string): string | undefined {
+  const explicitRule = knownRiskConfirmRules.find((rule) => rule.id !== "known-dangerous" && rule.test(command));
+  if (explicitRule) return explicitRule.reason;
   return describeKnownRiskCommand(command);
 }
 

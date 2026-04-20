@@ -11,9 +11,21 @@ type ToolCallHandler = (
 ) => Promise<{ block: true; reason: string } | undefined>;
 
 const stdoutWrite = process.stdout.write.bind(process.stdout);
+const termProgram = process.env.TERM_PROGRAM;
+const disableNotifications = process.env.PI_DISABLE_NOTIFICATIONS;
 
 afterEach(() => {
   process.stdout.write = stdoutWrite;
+  if (termProgram === undefined) {
+    delete process.env.TERM_PROGRAM;
+  } else {
+    process.env.TERM_PROGRAM = termProgram;
+  }
+  if (disableNotifications === undefined) {
+    delete process.env.PI_DISABLE_NOTIFICATIONS;
+  } else {
+    process.env.PI_DISABLE_NOTIFICATIONS = disableNotifications;
+  }
 });
 
 function setupExtension(): ToolCallHandler {
@@ -33,6 +45,7 @@ function setupExtension(): ToolCallHandler {
 
 describe("pi-guard extension integration", () => {
   test("allows safe allowlisted bash without prompting", async () => {
+    process.env.PI_DISABLE_NOTIFICATIONS = "1";
     const handler = setupExtension();
     const select = mock(async () => "Yes");
 
@@ -46,6 +59,7 @@ describe("pi-guard extension integration", () => {
   });
 
   test("blocks confirm-class path access without UI", async () => {
+    process.env.PI_DISABLE_NOTIFICATIONS = "1";
     const handler = setupExtension();
     const select = mock(async () => "Yes");
 
@@ -64,8 +78,11 @@ describe("pi-guard extension integration", () => {
   test("prompts for confirm-class path access with UI and notifies first", async () => {
     const handler = setupExtension();
     const writes: string[] = [];
-    process.stdout.write = ((chunk: string | Uint8Array) => {
+    delete process.env.PI_DISABLE_NOTIFICATIONS;
+    process.env.TERM_PROGRAM = "WezTerm";
+    process.stdout.write = ((chunk: string | Uint8Array, callback?: (error?: Error | null) => void) => {
       writes.push(String(chunk));
+      callback?.(null);
       return true;
     }) as typeof process.stdout.write;
 
@@ -83,6 +100,7 @@ describe("pi-guard extension integration", () => {
   });
 
   test("blocks when user rejects confirmation", async () => {
+    process.env.PI_DISABLE_NOTIFICATIONS = "1";
     const handler = setupExtension();
     const select = mock(async () => "No");
 
@@ -96,6 +114,7 @@ describe("pi-guard extension integration", () => {
   });
 
   test("blocks hard-block bash commands immediately without prompting", async () => {
+    process.env.PI_DISABLE_NOTIFICATIONS = "1";
     const handler = setupExtension();
     const select = mock(async () => "Yes");
 

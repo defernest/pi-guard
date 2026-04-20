@@ -1,6 +1,8 @@
 import { resolveFromCwd } from "./normalize.ts";
 
 const PATH_VALUE_FLAGS = new Set(["-C", "-f", "--file", "--config"]);
+const REDIRECTION_OPERATORS = [">>", ">", "<", "<<", "<<<", "1>", "1>>", "2>", "2>>", "&>", "&>>"] as const;
+const PATH_TARGET_REDIRECTION_OPERATORS = [">>", ">", "<", "1>", "1>>", "2>", "2>>", "&>", "&>>"] as const;
 const NON_PATH_BEARING_COMMANDS = new Set(["echo", "printf", "pwd", "true", "false"]);
 const POSITIONAL_PATH_COMMANDS = new Set([
   "cat",
@@ -14,6 +16,8 @@ const POSITIONAL_PATH_COMMANDS = new Set([
   "chown",
   "touch",
   "tee",
+  "install",
+  "ln",
   "tar",
   "make",
   "find",
@@ -38,7 +42,7 @@ function looksLikePathToken(token: string): boolean {
 }
 
 function tokenizeShellLike(command: string): string[] {
-  const matches = command.match(/(?:[^\s"']+|"[^"]*"|'[^']*')+/g) ?? [];
+  const matches = command.match(/&>>|&>|1>>|1>|2>>|2>|<<<|>>|<<|<|>|(?:[^\s"']+|"[^"]*"|'[^']*')+/g) ?? [];
   return matches.map((token) => token.replace(/^['"]|['"]$/g, ""));
 }
 
@@ -50,6 +54,17 @@ function addPath(paths: Set<string>, token: string, cwd: string): void {
 
   if (!looksLikePathToken(token)) return;
   paths.add(resolveFromCwd(token, cwd));
+}
+
+function addRedirectionPaths(tokens: string[], paths: Set<string>, cwd: string): void {
+  for (let i = 0; i < tokens.length; i += 1) {
+    const token = tokens[i];
+    if (!token || !PATH_TARGET_REDIRECTION_OPERATORS.includes(token as typeof PATH_TARGET_REDIRECTION_OPERATORS[number])) continue;
+
+    const target = tokens[i + 1];
+    if (typeof target !== "string") continue;
+    addPath(paths, target, cwd);
+  }
 }
 
 function addRecursiveShellPaths(tokens: string[], paths: Set<string>, cwd: string): void {
@@ -77,6 +92,7 @@ export function extractBashPathCandidates(command: string, cwd: string): string[
   if (!commandName) return [];
 
   addRecursiveShellPaths(tokens, paths, cwd);
+  addRedirectionPaths(tokens, paths, cwd);
 
   for (let i = 1; i < tokens.length; i += 1) {
     const token = tokens[i];
@@ -100,6 +116,11 @@ export function extractBashPathCandidates(command: string, cwd: string): string[
       }
     }
     if (matchedFlagAssignment) {
+      continue;
+    }
+
+    if (REDIRECTION_OPERATORS.includes(token as typeof REDIRECTION_OPERATORS[number])) {
+      i += 1;
       continue;
     }
 

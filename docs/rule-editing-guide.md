@@ -132,10 +132,14 @@ Before adding anything to the safe bash allowlist, confirm all of the following:
 Examples of acceptable cases:
 - `bun --version`
 - `bun --help`
-- `bun test`
 - `bun pm ls`
 - `bun pm why <pkg>`
 - `bunx tsc --noEmit`
+
+Examples that should usually stay outside the allowlist even if they are common:
+- `bun test`
+- `npm test`
+- `pnpm test`
 
 Examples that should remain outside the allowlist by default:
 - `bun run build`
